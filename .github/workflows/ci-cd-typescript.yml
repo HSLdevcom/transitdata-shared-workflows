@@ -52,10 +52,53 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
 
+      # Find node version from production image so new LTS release do not break builds
+      - name: Resolve Node version
+        id: node-version
+        run: |
+          node_version() {
+            local image=$1 tag=${1##*:} version
+            if [[ "$image" =~ (^|/)node:([0-9]+(\.[0-9]+){0,2}) ]]; then
+              echo "${BASH_REMATCH[2]}"
+            elif [[ "$tag" =~ -([0-9]+)-node(-|$) ]]; then
+              echo "${BASH_REMATCH[1]}"
+            elif version=$(docker run --rm --entrypoint node "$image" --version 2>/dev/null); then
+              echo "${version#v}"
+            else
+              return 1
+            fi
+          }
+
+          images=()
+          if [ -f Dockerfile ]; then
+            mapfile -t images < <(awk -v stage="${PRODUCTION_STAGE,,}" '
+              toupper($1) == "FROM" {
+                img = ""; for (i = 2; i <= NF; i++) if ($i !~ /^--/) { img = $i; break }
+                if (tolower(img) in alias) img = alias[tolower(img)]
+                if (first == "") first = img
+                if (toupper($(NF - 1)) == "AS") { alias[tolower($NF)] = img; if (tolower($NF) == stage) prod = img }
+              }
+              END { if (prod != "") print prod; if (first != "" && first != prod) print first }' Dockerfile)
+          fi
+
+          version=""
+          for image in "${images[@]}"; do
+            if version=$(node_version "$image"); then
+              echo "Node ${version} from ${image}"
+              break
+            fi
+            echo "No Node in ${image}"
+          done
+          if [ -z "$version" ]; then
+            echo "::error file=Dockerfile::Cannot find the Node version in the Dockerfile's production or first FROM image"
+            exit 1
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
       - name: Install Node
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0 # zizmor: ignore[cache-poisoning]
         with:
-          node-version: "lts/*"
+          node-version: ${{ steps.node-version.outputs.version }}
 
       - name: Install NPM dependencies
         run: npm ci

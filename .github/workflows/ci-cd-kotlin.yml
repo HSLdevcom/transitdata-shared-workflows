@@ -164,7 +164,9 @@ jobs:
         uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
-          fail_ci_if_error: true
+          # Dependabot runs get no CODECOV_TOKEN (Actions secrets are not passed to Dependabot),
+          # and the tokenless upload is refused, so a failed upload must not fail its CI
+          fail_ci_if_error: ${{ github.actor != 'dependabot[bot]' }}
           verbose: true
 
       - name: Upload test results to Codecov
@@ -172,7 +174,9 @@ jobs:
         uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
-          fail_ci_if_error: true
+          # Dependabot runs get no CODECOV_TOKEN (Actions secrets are not passed to Dependabot),
+          # and the tokenless upload is refused, so a failed upload must not fail its CI
+          fail_ci_if_error: ${{ github.actor != 'dependabot[bot]' }}
           report_type: test_results
           # Gradle writes JUnit XML under build/test-results/<task>/; point Codecov at it
           # explicitly since its auto-search is tuned for Maven's surefire layout.
